@@ -175,6 +175,42 @@ function getEndDescription(reason: GameEndReason | null) {
   return 'A player abandoned the game.'
 }
 
+function getStatusLine(state: GameState): string {
+  if (state.gameStatus === 'pending') {
+    return 'Waiting for both players to join.'
+  }
+
+  if (state.gameStatus === 'playing') {
+    return `Turn: ${state.currentPlayer}`
+  }
+
+  if (state.gameStatus === 'check') {
+    return `${state.currentPlayer} is in check.`
+  }
+
+  if (state.gameStatus === 'checkmate') {
+    return 'Checkmate. The game is over.'
+  }
+
+  if (state.gameStatus === 'stalemate') {
+    return 'Stalemate. No legal moves remain.'
+  }
+
+  if (state.gameStatus === 'draw') {
+    return 'Draw agreed or drawn position reached.'
+  }
+
+  if (state.gameStatus === 'resigned') {
+    return 'Game ended by resignation.'
+  }
+
+  if (state.gameStatus === 'aborted') {
+    return 'Game was aborted.'
+  }
+
+  return `Status: ${state.gameStatus}`
+}
+
 export function MatchDesk({ matchId, initialSide }: MatchDeskProps) {
   const { authToken, isLoadingSession } = useAuth()
 
@@ -419,6 +455,18 @@ export function MatchDesk({ matchId, initialSide }: MatchDeskProps) {
               }}
             />
           </div>
+
+          {liveState.gameStatus === 'check' ? (
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4" />
+                <span>
+                  <strong className="font-semibold">Check:</strong>{' '}
+                  {liveState.currentPlayer} must respond.
+                </span>
+              </div>
+            </div>
+          ) : null}
 
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2">
@@ -738,11 +786,7 @@ export function MatchDesk({ matchId, initialSide }: MatchDeskProps) {
             ) : (
               <p>You are spectating this match.</p>
             )}
-            <p className="mt-1 text-zinc-500">
-              {isActive
-                ? `Turn: ${liveState.currentPlayer}`
-                : `Status: ${liveState.gameStatus}`}
-            </p>
+            <p className="mt-1 text-zinc-500">{getStatusLine(liveState)}</p>
           </div>
         </aside>
       </div>

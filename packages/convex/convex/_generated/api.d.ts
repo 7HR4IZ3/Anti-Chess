@@ -8,9 +8,12 @@
  * @module
  */
 
+import type * as ai from "../ai.js";
 import type * as auth from "../auth.js";
+import type * as friends from "../friends.js";
 import type * as invitations from "../invitations.js";
 import type * as matches from "../matches.js";
+import type * as tournaments from "../tournaments.js";
 
 import type {
   ApiFromModules,
@@ -19,9 +22,12 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  ai: typeof ai;
   auth: typeof auth;
+  friends: typeof friends;
   invitations: typeof invitations;
   matches: typeof matches;
+  tournaments: typeof tournaments;
 }>;
 
 /**

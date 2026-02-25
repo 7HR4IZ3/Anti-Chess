@@ -1,7 +1,12 @@
-import type { GameState, MoveSubmitAction } from '@chess/shared'
+import type { ChessColor, GameState, MoveSubmitAction } from '@chess/shared'
 
 import type { RulesModule, VariantMoveValidationResult } from './types'
 import { canPieceMove } from './move-rules'
+import {
+  evaluateClassicPostMove,
+  isKingCaptureAttempt,
+  wouldLeaveKingInCheck,
+} from './classic-state'
 
 export const classicRulesModule: RulesModule = {
   variant: 'classic',
@@ -24,6 +29,13 @@ export const classicRulesModule: RulesModule = {
       targetPiece && targetPiece.color !== action.actorColor
     )
 
+    if (isKingCaptureAttempt(state.board, action.move.to, action.actorColor)) {
+      return {
+        code: 'ILLEGAL_KING_CAPTURE',
+        message: 'Kings cannot be captured in standard chess variants',
+      }
+    }
+
     if (
       !canPieceMove(
         state.board,
@@ -39,6 +51,23 @@ export const classicRulesModule: RulesModule = {
       }
     }
 
+    if (
+      wouldLeaveKingInCheck(
+        state.board,
+        action.actorColor,
+        action.move.from,
+        action.move.to
+      )
+    ) {
+      return {
+        code: 'KING_LEFT_IN_CHECK',
+        message: 'Move would leave your king in check',
+      }
+    }
+
     return null
+  },
+  evaluatePostMove(state: GameState, actorColor: ChessColor) {
+    return evaluateClassicPostMove(state, actorColor)
   },
 }

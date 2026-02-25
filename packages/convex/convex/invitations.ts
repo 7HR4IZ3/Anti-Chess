@@ -10,7 +10,8 @@ export const createInvite = mutation({
     authToken: v.string(),
     matchId: v.string(),
     side: invitedSideSchema,
-    targetDisplayName: v.string(),
+    targetDisplayName: v.optional(v.string()),
+    targetUserId: v.optional(v.id('users')),
   },
   handler: async (ctx, args) => {
     const fromUser = await requireUser(ctx, args.authToken)
@@ -20,17 +21,23 @@ export const createInvite = mutation({
       throw new Error('Only match creator can invite players')
     }
 
-    const targetDisplayName = args.targetDisplayName.trim()
-    if (!targetDisplayName) {
-      throw new Error('Invite target is required')
-    }
+    let toUser: Doc<'users'> | null = null
 
-    const toUser = await ctx.db
-      .query('users')
-      .withIndex('by_displayNameLower', (q: any) =>
-        q.eq('displayNameLower', targetDisplayName.toLowerCase())
-      )
-      .first()
+    if (args.targetUserId) {
+      toUser = await ctx.db.get(args.targetUserId)
+    } else {
+      const targetDisplayName = (args.targetDisplayName ?? '').trim()
+      if (!targetDisplayName) {
+        throw new Error('Invite target is required')
+      }
+
+      toUser = await ctx.db
+        .query('users')
+        .withIndex('by_displayNameLower', (q: any) =>
+          q.eq('displayNameLower', targetDisplayName.toLowerCase())
+        )
+        .first()
+    }
 
     if (!toUser) {
       throw new Error('Player not found')

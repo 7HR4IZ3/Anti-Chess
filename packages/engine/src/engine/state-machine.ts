@@ -284,23 +284,35 @@ function submitMove(
     timestamp,
   }
 
-  const nextState = withVisibility({
+  const baseNextState: GameState = {
     ...state,
     board,
     currentPlayer: actorColor === 'white' ? 'black' : 'white',
     moveHistory: [...state.moveHistory, move],
     turnNumber: state.turnNumber + 1,
-    gameStatus: 'playing',
+    gameStatus: 'playing' as const,
+  }
+
+  const rulesModule = getRulesModule(state.variant)
+  const postMoveOutcome = rulesModule.evaluatePostMove?.(
+    baseNextState,
+    actorColor
+  )
+  const resolvedGameStatus = postMoveOutcome?.gameStatus ?? 'playing'
+  const isTerminalStatus =
+    resolvedGameStatus !== 'playing' && resolvedGameStatus !== 'check'
+
+  move.isCheck =
+    resolvedGameStatus === 'check' || resolvedGameStatus === 'checkmate'
+  move.isCheckmate = resolvedGameStatus === 'checkmate'
+
+  const resolvedState = withVisibility({
+    ...baseNextState,
+    gameStatus: resolvedGameStatus,
   })
 
-  const rulesModule = getRulesModule(nextState.variant)
-  const postMoveOutcome = rulesModule.evaluatePostMove?.(nextState, actorColor)
-
-  if (postMoveOutcome) {
-    const terminalState = withVisibility({
-      ...nextState,
-      gameStatus: postMoveOutcome.gameStatus,
-    })
+  if (postMoveOutcome && isTerminalStatus) {
+    const terminalState = resolvedState
 
     return {
       ok: true,
@@ -328,7 +340,7 @@ function submitMove(
 
   return {
     ok: true,
-    state: nextState,
+    state: resolvedState,
     events: [
       createMatchEvent(state.id, 'move.submitted', timestamp, {
         from: move.from,
@@ -338,9 +350,9 @@ function submitMove(
         capturedPieceId: move.capturedPiece?.id,
       }),
       createMatchEvent(state.id, 'state.updated', timestamp, {
-        turnNumber: nextState.turnNumber,
-        currentPlayer: nextState.currentPlayer,
-        gameStatus: nextState.gameStatus,
+        turnNumber: resolvedState.turnNumber,
+        currentPlayer: resolvedState.currentPlayer,
+        gameStatus: resolvedState.gameStatus,
       }),
     ],
   }
