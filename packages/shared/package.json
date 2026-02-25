@@ -1,0 +1,21 @@
+{
+  "name": "@chess/shared",
+  "version": "0.1.0",
+  "description": "Shared schemas, types, and utilities for chess clients and engine",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "clean": "rm -rf dist",
+    "type-check": "tsc --noEmit",
+    "lint": "eslint src --ext .ts",
+    "lint:fix": "eslint src --ext .ts --fix"
+  },
+  "dependencies": {
+    "zod": "^4.1.5"
+  },
+  "files": [
+    "dist"
+  ]
+}

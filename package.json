@@ -1,0 +1,40 @@
+{
+  "name": "chess-web",
+  "version": "1.0.0",
+  "description": "Modern chess web application with Next.js and TypeScript",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "bun run dev:all",
+    "dev:web": "bun --filter @chess/web dev",
+    "dev:server": "bun --filter @chess/server dev",
+    "dev:convex": "bun --filter @chess/convex dev",
+    "dev:all": "concurrently -k -n web,server,convex -c cyan,green,magenta \"bun run dev:web\" \"bun run dev:server\" \"bun run dev:convex\"",
+    "build": "bun --filter @chess/engine build && bun --filter @chess/web build",
+    "start": "bun --filter @chess/web start",
+    "lint": "bun run --recursive lint",
+    "lint:fix": "bun run --recursive lint:fix",
+    "type-check": "bun run --recursive type-check",
+    "test": "bun run --recursive test",
+    "clean": "bun run --recursive clean"
+  },
+  "devDependencies": {
+    "next": "15.5.0",
+    "@typescript-eslint/eslint-plugin": "^6.21.0",
+    "@typescript-eslint/parser": "^6.21.0",
+    "eslint": "^8.56.0",
+    "eslint-config-next": "^14.1.0",
+    "eslint-config-prettier": "^9.1.0",
+    "eslint-plugin-react": "^7.33.2",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "concurrently": "^9.2.1",
+    "prettier": "^3.2.5",
+    "typescript": "^5.3.3"
+  },
+  "dependencies": {
+    "@types/jest": "^30.0.0",
+    "convex": "^1.32.0"
+  }
+}

@@ -1,0 +1,135 @@
+@import 'tailwindcss';
+@import 'cm-chessboard/assets/chessboard.css';
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --radius: 0.75rem;
+  --background: 222 14% 8%;
+  --foreground: 210 20% 95%;
+  --card: 222 12% 11%;
+  --card-foreground: 210 20% 95%;
+  --popover: 222 12% 11%;
+  --popover-foreground: 210 20% 95%;
+  --primary: 160 84% 45%;
+  --primary-foreground: 160 50% 8%;
+  --secondary: 220 10% 16%;
+  --secondary-foreground: 210 20% 95%;
+  --muted: 220 10% 16%;
+  --muted-foreground: 215 12% 60%;
+  --accent: 220 10% 18%;
+  --accent-foreground: 210 20% 95%;
+  --destructive: 0 72% 52%;
+  --destructive-foreground: 210 20% 95%;
+  --border: 220 12% 18%;
+  --input: 220 12% 18%;
+  --ring: 160 84% 45%;
+  --success: 142 72% 45%;
+  --success-foreground: 142 50% 8%;
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    background-image:
+      radial-gradient(
+        ellipse 80% 50% at 50% -20%,
+        rgb(45 65 55 / 0.15),
+        transparent
+      ),
+      linear-gradient(180deg, hsl(222 14% 9%) 0%, hsl(222 14% 7%) 100%);
+    min-height: 100vh;
+  }
+}
+
+.cm-board-shell {
+  border: 1px solid hsl(var(--border));
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow:
+    0 8px 24px rgb(0 0 0 / 0.4),
+    0 2px 8px rgb(0 0 0 / 0.2),
+    inset 0 1px 0 rgb(255 255 255 / 0.03);
+  background: linear-gradient(
+    180deg,
+    hsl(222 12% 13%) 0%,
+    hsl(222 12% 10%) 100%
+  );
+}
+
+.cm-chessboard {
+  transition: filter 200ms ease;
+}
+
+.cm-chessboard:hover {
+  filter: brightness(1.02);
+}
+
+@layer utilities {
+  .glass {
+    background: rgb(255 255 255 / 0.03);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  .glass-hover:hover {
+    background: rgb(255 255 255 / 0.06);
+  }
+
+  .subtle-border {
+    border-color: rgb(255 255 255 / 0.08);
+  }
+
+  .subtle-shadow {
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+  }
+
+  .elevated-shadow {
+    box-shadow:
+      0 4px 8px rgb(0 0 0 / 0.12),
+      0 8px 24px rgb(0 0 0 / 0.1);
+  }
+
+  .hover-lift {
+    transition:
+      transform 200ms ease,
+      box-shadow 200ms ease;
+  }
+
+  .hover-lift:hover {
+    transform: translateY(-2px);
+    box-shadow:
+      0 8px 16px rgb(0 0 0 / 0.2),
+      0 12px 32px rgb(0 0 0 / 0.15);
+  }
+}
