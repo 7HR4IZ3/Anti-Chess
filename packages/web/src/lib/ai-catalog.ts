@@ -1,11 +1,14 @@
 export type AIProviderId = 'openai' | 'anthropic' | 'google' | 'openrouter'
 
+export type AuthMethod = 'api_key' | 'oauth'
+
 export type ProviderCatalog = {
   id: AIProviderId
   name: string
   iconUrl: string
   color: string
   description: string
+  authMethods: AuthMethod[]
   models: string[]
 }
 
@@ -15,35 +18,64 @@ export const PROVIDER_CATALOG: ProviderCatalog[] = [
     name: 'OpenAI',
     iconUrl: 'https://cdn.simpleicons.org/openai/412991',
     color: '#412991',
-    description: 'General-purpose reasoning and tool-friendly models',
-    models: ['gpt-4.1', 'gpt-4o', 'gpt-4o-mini'],
+    description: 'Reasoning, coding, and multimodal capabilities',
+    authMethods: ['api_key', 'oauth'],
+    models: [
+      'o3',
+      'o4-mini',
+      'gpt-4.1',
+      'gpt-4.1-mini',
+      'gpt-4o',
+      'gpt-4o-mini',
+      'gpt-4-turbo',
+    ],
   },
   {
     id: 'anthropic',
     name: 'Anthropic',
     iconUrl: 'https://cdn.simpleicons.org/anthropic/191919',
     color: '#191919',
-    description: 'Long-context and instruction-following focused models',
-    models: ['claude-3-7-sonnet', 'claude-3-5-sonnet', 'claude-3-5-haiku'],
+    description: 'Long context and instruction following',
+    authMethods: ['api_key'],
+    models: [
+      'claude-sonnet-4-20250514',
+      'claude-sonnet-4',
+      'claude-3-7-sonnet-20250219',
+      'claude-3-5-sonnet-20241022',
+      'claude-3-5-haiku-20241022',
+      'claude-3-haiku-20240307',
+    ],
   },
   {
     id: 'google',
     name: 'Google',
     iconUrl: 'https://cdn.simpleicons.org/google/4285F4',
     color: '#4285F4',
-    description: 'Gemini family for multimodal and fast generation',
-    models: ['gemini-2.5-pro', 'gemini-2.0-flash', 'gemini-1.5-pro'],
+    description: 'Multimodal and fast generation',
+    authMethods: ['api_key'],
+    models: [
+      'gemini-2.5-pro-preview-06-05',
+      'gemini-2.0-flash',
+      'gemini-2.0-flash-lite',
+      'gemini-1.5-pro',
+      'gemini-1.5-flash',
+    ],
   },
   {
     id: 'openrouter',
     name: 'OpenRouter',
     iconUrl: 'https://cdn.simpleicons.org/openrouter/94A3B8',
     color: '#94A3B8',
-    description: 'Unified routing across many upstream model providers',
+    description: 'Unified access to 300+ models',
+    authMethods: ['api_key'],
     models: [
       'openrouter/auto',
-      'openai/gpt-4.1-mini',
-      'anthropic/claude-3.5-sonnet',
+      'openai/o3',
+      'openai/o4-mini',
+      'anthropic/claude-sonnet-4',
+      'google/gemini-2.5-pro',
+      'meta-llama/llama-4-maverick',
+      'deepseek/deepseek-chat',
     ],
   },
 ]

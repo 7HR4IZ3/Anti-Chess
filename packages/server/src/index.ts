@@ -335,11 +335,214 @@ app.get('/v1/tournaments/:id/standings', (context) => {
   })
 })
 
-app.get('/v1/ai/providers/health', async (context) => {
-  const providers = await aiProviderAdapter.health()
+app.post('/v1/ai/battle', async (context) => {
+  const parseResult = z
+    .object({
+      battleId: z.string(),
+      variant: z.string(),
+      whiteProvider: z.enum(['openrouter', 'chatgpt-oauth', 'chatgpt-api-key']),
+      whiteModel: z.string(),
+      blackProvider: z.enum(['openrouter', 'chatgpt-oauth', 'chatgpt-api-key']),
+      blackModel: z.string(),
+      maxTurns: z.number().int().positive().default(120),
+      temperature: z.number().min(0).max(2).default(0.7),
+      systemPrompt: z.string().optional(),
+    })
+    .safeParse(await safeJson(context))
+
+  if (!parseResult.success) {
+    return errorResponse(context, 400, {
+      code: 'INVALID_BATTLE_REQUEST',
+      message: 'Invalid battle request payload',
+      details: parseResult.error.issues,
+    })
+  }
+
+  const input = parseResult.data
+  const matchId = input.battleId
+  const maxTurns = input.maxTurns
+  const temperature = input.temperature
+
+  // Create match state
+  const initialState = createInitialGameState({
+    id: matchId,
+    variant: input.variant as GameVariant,
+  })
+
+  const matchRecord: MatchRecord = {
+    id: matchId,
+    state: initialState,
+    players: { spectators: new Set([context.get('userId')]) },
+    createdAt: Date.now(),
+  }
+
+  matches.set(matchId, matchRecord)
+  matchInitialConfigs.set(matchId, {
+    id: matchId,
+    variant: input.variant as GameVariant,
+  })
+  matchActionLogs.set(matchId, [])
+
+  const startAction: EngineAction = {
+    type: 'match.start',
+    timestamp: Date.now(),
+  }
+  const startResult = transitionGameState(matchRecord.state, startAction)
+  if (startResult.ok) {
+    matchRecord.state = startResult.state
+    recordAction(matchId, startAction)
+  }
+
+  let turnCount = 0
+  const results: {
+    move: string
+    actor: ChessColor
+    provider: string
+    model: string
+  }[] = []
+
+  while (
+    (turnCount < maxTurns && matchRecord.state.gameStatus === 'playing') ||
+    matchRecord.state.gameStatus === 'check'
+  ) {
+    const actorColor = matchRecord.state.currentPlayer
+    const provider =
+      actorColor === 'white' ? input.whiteProvider : input.blackProvider
+    const model = actorColor === 'white' ? input.whiteModel : input.blackModel
+
+    const legalMoves = getLegalMoves(matchRecord.state, actorColor)
+    const legalMovesUci = legalMoves.map(moveInputToUci)
+
+    if (!legalMovesUci.length) break
+
+    let prompt = buildGroundedPrompt({
+      state: matchRecord.state,
+      actorColor,
+      legalMovesUci,
+    })
+
+    if (input.systemPrompt) {
+      prompt = input.systemPrompt + '\n\n' + prompt
+    }
+
+    let generationText = ''
+    let selectedMoveUci = ''
+
+    try {
+      const generated = await aiProviderAdapter.generate({
+        provider: provider as AiProviderKind,
+        model,
+        prompt,
+        temperature,
+        maxTokens: 100,
+      })
+      generationText = generated.text
+    } catch (error) {
+      appendAiTurnLog(matchId, {
+        matchId,
+        timestamp: Date.now(),
+        actorColor,
+        provider,
+        model,
+        prompt,
+        responseText: '',
+        legalMovesUci,
+        accepted: false,
+        rejectionReason:
+          error instanceof Error ? error.message : 'provider_error',
+      })
+      break
+    }
+
+    const extracted = extractUciMoveFromText(generationText)
+    if (!extracted || !legalMovesUci.includes(extracted)) {
+      appendAiTurnLog(matchId, {
+        matchId,
+        timestamp: Date.now(),
+        actorColor,
+        provider,
+        model,
+        prompt,
+        responseText: generationText,
+        legalMovesUci,
+        selectedMoveUci: extracted || '',
+        accepted: false,
+        rejectionReason: !extracted ? 'no_uci' : 'illegal_move',
+      })
+      break
+    }
+
+    selectedMoveUci = extracted
+    const moveInput = uciToMoveInput(selectedMoveUci)
+    if (!moveInput) break
+
+    const moveAction: EngineAction = {
+      type: 'move.submit',
+      actorColor,
+      move: moveInput,
+      timestamp: Date.now(),
+    }
+
+    const moveResult = transitionGameState(matchRecord.state, moveAction)
+    if (!moveResult.ok) break
+
+    matchRecord.state = moveResult.state
+    recordAction(matchId, moveAction)
+
+    results.push({
+      move: selectedMoveUci,
+      actor: actorColor,
+      provider,
+      model,
+    })
+
+    appendAiTurnLog(matchId, {
+      matchId,
+      timestamp: Date.now(),
+      actorColor,
+      provider,
+      model,
+      prompt,
+      responseText: generationText,
+      legalMovesUci,
+      selectedMoveUci,
+      accepted: true,
+    })
+
+    turnCount++
+
+    // Check for game end
+    if (
+      matchRecord.state.gameStatus === 'checkmate' ||
+      matchRecord.state.gameStatus === 'stalemate' ||
+      matchRecord.state.gameStatus === 'draw'
+    ) {
+      break
+    }
+  }
+
+  let result = 'pending'
+  if (matchRecord.state.gameStatus === 'checkmate') {
+    result =
+      matchRecord.state.currentPlayer === 'white' ? 'black_wins' : 'white_wins'
+  } else if (
+    matchRecord.state.gameStatus === 'stalemate' ||
+    matchRecord.state.gameStatus === 'draw'
+  ) {
+    result = 'draw'
+  } else if (turnCount >= maxTurns) {
+    result = 'max_turns_reached'
+  } else {
+    result = 'interrupted'
+  }
 
   return okResponse(context, {
-    providers,
+    battleId: matchId,
+    status: 'completed',
+    result,
+    turnCount,
+    finalState: matchRecord.state,
+    moves: results,
   })
 })
 
