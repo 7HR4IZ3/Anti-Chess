@@ -1,7 +1,7 @@
 'use client'
 
 import { useMutation, useQuery } from 'convex/react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ChevronLeft,
@@ -26,6 +26,7 @@ import type {
   ChessColor,
   GameState,
   Move,
+  MoveInput,
   Position,
 } from '@chess/shared'
 
@@ -43,6 +44,8 @@ type MoveRow = {
   whitePly: number
   blackPly: number
 }
+
+type PromotionChoice = Exclude<MoveInput['promotion'], undefined>
 
 type GameEndReason =
   | 'checkmate'
@@ -239,6 +242,12 @@ export function MatchDesk({ matchId, initialSide }: MatchDeskProps) {
     null
   )
   const [localEndHint, setLocalEndHint] = useState<GameEndReason | null>(null)
+  const moveHistoryRef = useRef<HTMLDivElement | null>(null)
+  const [pendingPromotion, setPendingPromotion] = useState<{
+    source: string
+    target: string
+    options: PromotionChoice[]
+  } | null>(null)
 
   const isActive = match ? isActiveGameStatus(match.state.gameStatus) : false
 
@@ -345,6 +354,11 @@ export function MatchDesk({ matchId, initialSide }: MatchDeskProps) {
     [liveState?.moveHistory]
   )
 
+  useEffect(() => {
+    if (!moveHistoryRef.current || inReplay) return
+    moveHistoryRef.current.scrollTop = moveHistoryRef.current.scrollHeight
+  }, [moveRows.length, inReplay])
+
   const gameEndReason = useMemo(() => {
     if (!liveState) return null
     return getGameEndReason(liveState, timedOutColor, localEndHint)
@@ -431,31 +445,28 @@ export function MatchDesk({ matchId, initialSide }: MatchDeskProps) {
               onDropMove={async (source, target) => {
                 if (!isPlayerRole(role) || !isMyTurn || inReplay || isBusy)
                   return
-                setActionError('')
-                setIsBusy(true)
-                try {
-                  await submitMove({
-                    authToken,
-                    matchId,
-                    move: {
-                      from: squareToPosition(source),
-                      to: squareToPosition(target),
-                    },
+
+                const from = squareToPosition(source)
+                const to = squareToPosition(target)
+                const promotionOptions = getPromotionOptions(
+                  legalMovesResponse?.legalMoves ?? [],
+                  from,
+                  to
+                )
+
+                if (promotionOptions.length > 0) {
+                  setPendingPromotion({
+                    source,
+                    target,
+                    options: promotionOptions,
                   })
-                  setReplayPly(null)
-                } catch (error) {
-                  setActionError(
-                    error instanceof Error
-                      ? error.message
-                      : 'Failed to submit move'
-                  )
-                } finally {
-                  setIsBusy(false)
+                  return
                 }
+
+                await submitDeskMove(from, to)
               }}
             />
           </div>
-
           {liveState.gameStatus === 'check' ? (
             <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
               <div className="flex items-center gap-2">
@@ -716,7 +727,10 @@ export function MatchDesk({ matchId, initialSide }: MatchDeskProps) {
             </div>
           </div>
 
-          <div className="max-h-[420px] overflow-y-auto rounded-lg border border-white/[0.06]">
+          <div
+            ref={moveHistoryRef}
+            className="max-h-[420px] overflow-y-auto rounded-lg border border-white/[0.06]"
+          >
             {moveRows.length === 0 ? (
               <p className="p-3 text-sm text-zinc-500">No moves yet.</p>
             ) : (
@@ -888,6 +902,87 @@ export function MatchDesk({ matchId, initialSide }: MatchDeskProps) {
           </Button>
         </div>
       </Modal>
+
+      <Modal
+        open={!!pendingPromotion}
+        onClose={() => setPendingPromotion(null)}
+        title="Choose Promotion"
+        description="Select a piece for pawn promotion"
+      >
+        <div className="grid grid-cols-2 gap-2">
+          {(pendingPromotion?.options ?? []).map((piece) => (
+            <Button
+              key={piece}
+              variant="outline"
+              disabled={isBusy}
+              onClick={async () => {
+                if (!pendingPromotion) return
+                await submitDeskMove(
+                  squareToPosition(pendingPromotion.source),
+                  squareToPosition(pendingPromotion.target),
+                  piece
+                )
+                setPendingPromotion(null)
+              }}
+            >
+              {formatPromotionLabel(piece)}
+            </Button>
+          ))}
+        </div>
+      </Modal>
     </>
   )
+
+  async function submitDeskMove(
+    from: Position,
+    to: Position,
+    promotion?: PromotionChoice
+  ) {
+    if (!authToken) return
+
+    setActionError('')
+    setIsBusy(true)
+    try {
+      await submitMove({
+        authToken,
+        matchId,
+        move: {
+          from,
+          to,
+          promotion,
+        },
+      })
+      setReplayPly(null)
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : 'Failed to submit move'
+      )
+    } finally {
+      setIsBusy(false)
+    }
+  }
+}
+
+function getPromotionOptions(
+  legalMoves: MoveInput[],
+  from: Position,
+  to: Position
+): PromotionChoice[] {
+  const options = new Set<PromotionChoice>()
+  for (const move of legalMoves) {
+    if (
+      move.from.file === from.file &&
+      move.from.rank === from.rank &&
+      move.to.file === to.file &&
+      move.to.rank === to.rank &&
+      move.promotion
+    ) {
+      options.add(move.promotion)
+    }
+  }
+  return Array.from(options)
+}
+
+function formatPromotionLabel(piece: PromotionChoice) {
+  return `${piece[0].toUpperCase()}${piece.slice(1)}`
 }

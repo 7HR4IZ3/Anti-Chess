@@ -1,4 +1,9 @@
-export type AIProviderId = 'openai' | 'anthropic' | 'google' | 'openrouter'
+export type AIProviderId =
+  | 'openai'
+  | 'openai_oauth'
+  | 'anthropic'
+  | 'google'
+  | 'openrouter'
 
 export type AuthMethod = 'api_key' | 'oauth'
 
@@ -13,6 +18,26 @@ export type ProviderCatalog = {
 }
 
 export const PROVIDER_CATALOG: ProviderCatalog[] = [
+  {
+    id: 'openai_oauth',
+    name: 'OpenAI OAuth',
+    iconUrl: 'https://cdn.simpleicons.org/openai/10A37F',
+    color: '#10A37F',
+    description: 'ChatGPT OAuth (access token + account id)',
+    authMethods: ['oauth'],
+    models: [
+      'gpt-5.3-codex',
+      'gpt-5.3-codex-spark',
+      'gpt-5.2-codex',
+      'gpt-5.2',
+      'gpt-5.1-codex-max',
+      'gpt-5.1',
+      'gpt-5.1-codex',
+      'gpt-5-codex',
+      'gpt-5-codex-mini',
+      'gpt-5',
+    ],
+  },
   {
     id: 'openai',
     name: 'OpenAI',

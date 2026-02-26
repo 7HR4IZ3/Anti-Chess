@@ -142,11 +142,15 @@ export default defineSchema({
     userId: v.id('users'),
     provider: v.union(
       v.literal('openai'),
+      v.literal('openai_oauth'),
       v.literal('anthropic'),
       v.literal('google'),
       v.literal('openrouter')
     ),
     apiKey: v.string(),
+    oauthAccessToken: v.optional(v.string()),
+    oauthAccountId: v.optional(v.string()),
+    oauthRefreshToken: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -158,6 +162,7 @@ export default defineSchema({
     defaultProvider: v.optional(
       v.union(
         v.literal('openai'),
+        v.literal('openai_oauth'),
         v.literal('anthropic'),
         v.literal('google'),
         v.literal('openrouter')
@@ -166,6 +171,7 @@ export default defineSchema({
     whiteProvider: v.optional(
       v.union(
         v.literal('openai'),
+        v.literal('openai_oauth'),
         v.literal('anthropic'),
         v.literal('google'),
         v.literal('openrouter')
@@ -174,6 +180,7 @@ export default defineSchema({
     blackProvider: v.optional(
       v.union(
         v.literal('openai'),
+        v.literal('openai_oauth'),
         v.literal('anthropic'),
         v.literal('google'),
         v.literal('openrouter')
@@ -206,7 +213,8 @@ export default defineSchema({
       v.literal('queued'),
       v.literal('running'),
       v.literal('completed'),
-      v.literal('failed')
+      v.literal('failed'),
+      v.literal('aborted')
     ),
     result: v.optional(v.string()),
     createdAt: v.number(),
@@ -214,4 +222,19 @@ export default defineSchema({
   })
     .index('by_createdBy_createdAt', ['createdBy', 'createdAt'])
     .index('by_createdAt', ['createdAt']),
+
+  aiBattleEvents: defineTable({
+    battleId: v.id('aiBattles'),
+    sequence: v.number(),
+    actorColor: v.union(v.literal('white'), v.literal('black')),
+    provider: v.string(),
+    model: v.string(),
+    prompt: v.string(),
+    responseText: v.string(),
+    legalMovesUci: v.array(v.string()),
+    selectedMoveUci: v.optional(v.string()),
+    accepted: v.boolean(),
+    rejectionReason: v.optional(v.string()),
+    createdAt: v.number(),
+  }).index('by_battleId_sequence', ['battleId', 'sequence']),
 })

@@ -4,6 +4,7 @@ import { v } from 'convex/values'
 
 const providerSchema = v.union(
   v.literal('openai'),
+  v.literal('openai_oauth'),
   v.literal('anthropic'),
   v.literal('google'),
   v.literal('openrouter')
@@ -30,8 +31,8 @@ export const getArenaConfig = query({
     return {
       keys: keys.map((row) => ({
         provider: row.provider,
-        hasKey: Boolean(row.apiKey),
-        maskedKey: maskApiKey(row.apiKey),
+        hasKey: hasProviderCredential(row),
+        maskedKey: maskProviderCredential(row),
         updatedAt: row.updatedAt,
       })),
       profile:
@@ -67,6 +68,10 @@ export const setProviderKey = mutation({
       throw new Error('API key is required')
     }
 
+    if (args.provider === 'openai_oauth') {
+      throw new Error('Use OAuth configuration for OpenAI OAuth provider')
+    }
+
     const now = Date.now()
     const existing = await ctx.db
       .query('aiProviderKeys')
@@ -78,6 +83,9 @@ export const setProviderKey = mutation({
     if (existing) {
       await ctx.db.patch(existing._id, {
         apiKey,
+        oauthAccessToken: undefined,
+        oauthAccountId: undefined,
+        oauthRefreshToken: undefined,
         updatedAt: now,
       })
     } else {
@@ -110,6 +118,57 @@ export const clearProviderKey = mutation({
 
     if (existing) {
       await ctx.db.delete(existing._id)
+    }
+
+    return { success: true }
+  },
+})
+
+export const setProviderOAuth = mutation({
+  args: {
+    authToken: v.string(),
+    provider: v.literal('openai_oauth'),
+    accessToken: v.string(),
+    accountId: v.string(),
+    refreshToken: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx, args.authToken)
+    const accessToken = args.accessToken.trim()
+    const accountId = args.accountId.trim()
+    const refreshToken = args.refreshToken?.trim()
+
+    if (!accessToken || !accountId) {
+      throw new Error('OAuth access token and account id are required')
+    }
+
+    const now = Date.now()
+    const existing = await ctx.db
+      .query('aiProviderKeys')
+      .withIndex('by_userId_provider', (q: any) =>
+        q.eq('userId', user._id).eq('provider', args.provider)
+      )
+      .first()
+
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        apiKey: '__oauth__',
+        oauthAccessToken: accessToken,
+        oauthAccountId: accountId,
+        oauthRefreshToken: refreshToken || undefined,
+        updatedAt: now,
+      })
+    } else {
+      await ctx.db.insert('aiProviderKeys', {
+        userId: user._id,
+        provider: args.provider,
+        apiKey: '__oauth__',
+        oauthAccessToken: accessToken,
+        oauthAccountId: accountId,
+        oauthRefreshToken: refreshToken || undefined,
+        createdAt: now,
+        updatedAt: now,
+      })
     }
 
     return { success: true }
@@ -206,6 +265,37 @@ export const createArenaBattle = mutation({
   },
 })
 
+export const abortBattle = mutation({
+  args: {
+    authToken: v.string(),
+    battleId: v.id('aiBattles'),
+  },
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx, args.authToken)
+    const battle = await ctx.db.get(args.battleId)
+
+    if (!battle || battle.createdBy !== user._id) {
+      throw new Error('Battle not found')
+    }
+
+    if (
+      battle.status === 'completed' ||
+      battle.status === 'failed' ||
+      battle.status === 'aborted'
+    ) {
+      return { success: true, status: battle.status }
+    }
+
+    await ctx.db.patch(args.battleId, {
+      status: 'aborted',
+      result: 'aborted_by_creator',
+      updatedAt: Date.now(),
+    })
+
+    return { success: true, status: 'aborted' as const }
+  },
+})
+
 export const getRecentBattles = query({
   args: {
     authToken: v.string(),
@@ -225,6 +315,34 @@ export const getRecentBattles = query({
   },
 })
 
+export const getBattleDetail = query({
+  args: {
+    authToken: v.string(),
+    battleId: v.id('aiBattles'),
+  },
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx, args.authToken)
+    const battle = await ctx.db.get(args.battleId)
+
+    if (!battle || battle.createdBy !== user._id) {
+      throw new Error('Battle not found')
+    }
+
+    const turns = await ctx.db
+      .query('aiBattleEvents')
+      .withIndex('by_battleId_sequence', (q: any) =>
+        q.eq('battleId', battle._id)
+      )
+      .order('asc')
+      .collect()
+
+    return {
+      battle,
+      turns,
+    }
+  },
+})
+
 async function requireUser(ctx: any, authToken: string): Promise<Doc<'users'>> {
   const user = await ctx.db
     .query('users')
@@ -241,7 +359,7 @@ async function requireUser(ctx: any, authToken: string): Promise<Doc<'users'>> {
 async function assertProviderReady(
   ctx: any,
   userId: Doc<'users'>['_id'],
-  provider: 'openai' | 'anthropic' | 'google' | 'openrouter'
+  provider: 'openai' | 'openai_oauth' | 'anthropic' | 'google' | 'openrouter'
 ) {
   const key = await ctx.db
     .query('aiProviderKeys')
@@ -250,7 +368,7 @@ async function assertProviderReady(
     )
     .first()
 
-  if (!key) {
+  if (!key || !hasProviderCredential(key)) {
     throw new Error(`Missing API key for ${provider}`)
   }
 }
@@ -261,4 +379,29 @@ function maskApiKey(raw: string) {
   }
 
   return `${raw.slice(0, 4)}...${raw.slice(-4)}`
+}
+
+function hasProviderCredential(row: {
+  provider: string
+  apiKey: string
+  oauthAccessToken?: string
+  oauthAccountId?: string
+}) {
+  if (row.provider === 'openai_oauth') {
+    return Boolean(row.oauthAccessToken && row.oauthAccountId)
+  }
+  return Boolean(row.apiKey)
+}
+
+function maskProviderCredential(row: {
+  provider: string
+  apiKey: string
+  oauthAccessToken?: string
+  oauthAccountId?: string
+}) {
+  if (row.provider === 'openai_oauth') {
+    if (!row.oauthAccountId) return 'oauth_not_configured'
+    return `acct:${maskApiKey(row.oauthAccountId)}`
+  }
+  return maskApiKey(row.apiKey)
 }

@@ -11,6 +11,7 @@ import {
   GameVariantSchema,
   MoveInputSchema,
   type GameState,
+  type GameVariant,
   type MatchEvent,
 } from '@chess/shared'
 import { Hono, type Context } from 'hono'
